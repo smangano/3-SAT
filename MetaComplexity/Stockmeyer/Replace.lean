@@ -26,6 +26,10 @@ theorem subLit_src_eq {s : Src} {L l : Lit} (h : l.src = s) :
 theorem subLit_src_ne {s : Src} {L l : Lit} (h : l.src ≠ s) : subLit s L l = l := by
   simp [subLit, h]
 
+@[simp] theorem subLit_src (s : Src) (L l : Lit) :
+    (subLit s L l).src = if l.src = s then L.src else l.src := by
+  by_cases h : l.src = s <;> simp [subLit, h]
+
 namespace DC
 
 variable (C : DC)
