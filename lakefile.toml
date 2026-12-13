@@ -1,0 +1,12 @@
+name = "MetaComplexity"
+defaultTargets = ["MetaComplexity", "mcsp2cnf"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "MetaComplexity"
+
+[[lean_exe]]
+name = "mcsp2cnf"
+root = "Main"
