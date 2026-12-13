@@ -50,9 +50,14 @@ circuit with smaller `(size, wires)`.
 
 ## Status
 
-* Done (no `sorry`): framework, normalization, private-variable lemma, restriction toolkit,
-  Schnorr's base case `DC.schnorr`.
-* Next: the step `k ≥ 1`.
+* **Done, no `sorry`.** `DC.stockmeyer` (`Theorem.lean`) is proven. `#print axioms` (see
+  `Check.lean`) lists only `propext`, `Classical.choice`, `Quot.sound`. Lean 4.36, core only.
+* Files: `Basic`, `Replace`, `Spec`, `Normal`, `Facts`, `Restrict`, `Base` (Schnorr), `Step`
+  (cases A1, A2), `Flip`, `Chain`, `NoMerge`, `Measure`, `Paths`, `Avoid`, `Append`, `Collapse`,
+  `CollapseProps`, `CollapsePost`, `Subst`, `Endgame` (cases 1, 2), `Rewire` (3.2), `Var31` (3.1),
+  `Finish`, `CaseB`, `Theorem`.
+* `wires` counts reachable gates reading two variables; the 3.2 rewiring lowers it at equal size.
+* Next: corollaries (majority, `MOD_m`) and the link to the certified small-`n` sizes.
 
 ## Detailed plan for the step (k ≥ 1)
 

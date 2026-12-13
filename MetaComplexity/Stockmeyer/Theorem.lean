@@ -1,4 +1,4 @@
-import MetaComplexity.Stockmeyer.Step
+import MetaComplexity.Stockmeyer.CaseB
 
 /-!
 # Stockmeyer's theorem
@@ -11,27 +11,6 @@ has at least `2|V| + k − 3` gates (Stockmeyer 1977; Wegener, Thm 5.4.1).
 namespace MetaComplexity.Stockmeyer
 
 namespace DC
-
-/-- The outcomes of case (B): fix one variable and lose three gates, fix two variables to
-different values and lose five, or find a better circuit for the same function. -/
-def CaseBResult (C : DC) (V : List Nat) (v : Nat → Bool) (t : Nat) : Prop :=
-  (∃ i ∈ V, ∃ (c : Bool) (D : DC), D.Over (V.erase i) ∧
-      D.Computes (V.erase i) v (t + if c then 1 else 0) ∧ D.size + 3 ≤ C.size) ∨
-  (∃ i ∈ V, ∃ j ∈ V, i ≠ j ∧ ∃ D : DC, D.Over ((V.erase i).erase j) ∧
-      D.Computes ((V.erase i).erase j) v (t + 1) ∧ D.size + 5 ≤ C.size) ∨
-  (∃ D : DC, D.Over V ∧ D.Computes V v t ∧
-      (D.size < C.size ∨ (D.size = C.size ∧ D.wires < C.wires)))
-
-/-- **Case (B)** of the step. -/
-theorem caseB {C : DC} {V : List Nat} (hnd : V.Nodup) (hO : C.Over V) {v : Nat → Bool}
-    {t m k : Nat} (hc : C.Computes V v t) (hm : Win v m) (htm : t + (k + 1) ≤ m)
-    (hmV : m + 3 + (k + 1) ≤ t + V.length) (hcl : C.Clean)
-    (h3 : ∀ i ∈ V, ∀ g1 g2 g3, C.Reach g1 → C.Reach g2 → C.Reach g3 → g1 ≠ g2 → g1 ≠ g3 →
-      g2 ≠ g3 → C.Reads g1 i → C.Reads g2 i → C.Reads g3 i → False)
-    (h2 : ∀ i ∈ V, ∀ G1 G2, C.Reach G1 → C.Reach G2 → G1 ≠ G2 → C.Reads G1 i → C.Reads G2 i →
-      ¬ AndType (C.gates G1).op) :
-    C.CaseBResult V v t := by
-  sorry
 
 theorem win_fix2 {t m k n : Nat} (htm : t + (k + 1) ≤ m) (hmV : m + 3 + (k + 1) ≤ t + n) :
     t + 1 + k ≤ m ∧ m + 3 + k ≤ t + 1 + (n - 2) := by omega
