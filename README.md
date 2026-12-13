@@ -80,3 +80,15 @@ proof is checked in about 2.5 s each by cake_lpr and by Lean's checker.
 ## Building
 
 Lean `v4.36.0` (see `lean-toolchain`), no dependencies beyond Lean core.
+
+## Exact sizes of 5-input functions
+
+`scripts/exact_runs.py NAME TABLE S...` runs the pipeline above for each `s`, records solver time,
+proof size and both checkers' verdicts in `results/runs.jsonl`, and on SAT decodes the circuit and
+re-evaluates it on every row. `scripts/sym5_sweep.py` does this for all 19 classes of symmetric
+5-input functions. `scripts/summarize.py > results/SUMMARY.md` tabulates the certified bounds next
+to published values (Knuth's exhaustive 5-input table) and the solver time for each `s`.
+
+These runs confirm known values with end-to-end certificates; they are not new sizes. With `--sym`,
+one CaDiCaL core proves `s = 6` lower bounds in about 10 s and `s = 7` in 3–23 minutes (1–7 GB LRAT
+proofs), while `s = 8` takes hours.
