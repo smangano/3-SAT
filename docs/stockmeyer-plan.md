@@ -47,3 +47,35 @@ Main theorem by well-founded recursion on `(|V|, size C, wires C)` (lexicographi
 
 All substitutions are `replace` steps; every "by optimality" in the book is a recursive call on a
 circuit with smaller `(size, wires)`.
+
+## Status
+
+* Done (no `sorry`): framework, normalization, private-variable lemma, restriction toolkit,
+  Schnorr's base case `DC.schnorr`.
+* Next: the step `k ≥ 1`.
+
+## Detailed plan for the step (k ≥ 1)
+
+Termination measure `(|V|, size, wires)`. Each case ends in one of:
+(a) a circuit over `V.erase i` for the shifted function, 3 gates smaller;
+(b) a circuit over `V` minus `{i, j}` for offset `t + 1`, 5 gates smaller;
+(c) a circuit for the same function, smaller in `(size, wires)` (recursive "WLOG").
+
+(A1) a variable with three reachable readers: `fix_var` with those three.
+(A2) a variable with two readers `G1, G2`, `G1` ∧-type: fix the variable to `G1`'s controlling
+     value; `G1` becomes constant and is not the output (the restriction still has a window), so it
+     has a reachable reader `H`. If `H ≠ G2` kill `G1, G2, H`; if `H = G2` then `G2` is constant,
+     kill `G1, G2` and a reader of `G2`.
+(B)  otherwise every variable has ≤ 2 readers and both readers of a 2-reader variable are
+     ⊕-type. Top gate `A` on `x_i, x_j`, `x_j` with two readers (private-variable lemma), so `A`
+     and `C_1` are ⊕-type.
+     * chains `C_1 … C_q` (and `B_1 … B_p` if `x_i` has a second reader): next = unique reader,
+       ⊕-type, current not the output.
+     * no gate lies on both chains: otherwise flipping `x_i` and `x_j` together changes nothing
+       ("flip lemma"), so weights `w` and `w + 2` agree, contradicting the window.
+     * WLOG (swap `i, j`) no path from `B_p` to `C_q`; then no side input `e_r` depends on the
+       `B`-chain, so `E = e_1 ⊕ … ⊕ e_q` depends on `x_i, x_j` only through `A`.
+     * collapse: add `P_2 … P_q` (prefix sums of the `e_r`) and `N = x_j ⊕ P_q`, replace `C_q` by
+       `N`; the chain gates become unreachable. Same size, same wires.
+     * substitute `x_j := ¬x_i` (`A` becomes constant, replace it), then `x_i := E ⊕ e`.
+       `N` becomes constant. Cases on the readers 𝒢 of `A` and `N` (Wegener 1, 2.1, 2.2, 3.1, 3.2).
