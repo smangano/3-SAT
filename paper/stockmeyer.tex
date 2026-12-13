@@ -363,8 +363,12 @@ still gives the exact value $7$.
 
 \paragraph{Cost.} The proof sizes grow quickly with $s$. For maj5 the UNSAT proof at $s=7$ took
 375~s and 2.8~GB of LRAT, checked in 95~s by cake\_lpr and 99~s by Lean, while $s=8$ did not finish in
-30~minutes (Table~\ref{tab:n5}, footnote). Upper bounds are cheaper: the search
-finds 9-gate circuits for most functions in minutes.
+30~minutes. Upper bounds are cheaper when they exist at the size tried: nine-gate circuits for
+five classes were found in under a minute each, while the remaining $s=9$ searches ran out of
+their 20-minute limit and we report the best size found at $s=10$ or $11$
+(\lean{results/upper\_cloud.jsonl}, \lean{scripts/upper\_search.py}). For $010110$ no
+circuit was found within 15 minutes at $s\le 11$. A gap between the lower and upper columns
+therefore reflects solver time, not a claim that the larger size is needed.
 
 \section{Effort and artifact}
 

@@ -15,7 +15,7 @@ rows={'000001':(4,4,'4'),'010101':(4,4,'4'),'011110':(7,7,''),'001010':(8,8,''),
  '001110':(8,None,''),'010001':(8,None,''),'010110':(8,None,''),'011001':(8,None,'')}
 names={'000001':'AND$_5$','010101':'XOR$_5$','000111':'MAJ$_5$','010010':'MOD$_3$, $r=1$','001001':r'MOD$_3$, $r\in\{0,2\}$'}
 extra={}
-p=sys.argv[1] if len(sys.argv)>1 else '/tmp/ub/results.jsonl'
+p=sys.argv[1] if len(sys.argv)>1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','results','upper_cloud.jsonl')
 if os.path.exists(p):
     for l in open(p):
         if l.startswith('{'):
@@ -39,6 +39,6 @@ for v in sorted(rows,key=key):
     else: lo_s=str(lo)
     out.append(f'{v} & ${ws}$ & {names.get(v,"")} & {st} & {lo_s} & {us} & {kn} \\\\')
 out+= [r'\bottomrule',r'\end{tabular}',
- r"""\caption{Circuit sizes of the 5-input symmetric functions, one per class under output negation and input complementation. ``Stockmeyer'' is the best bound of Theorem~\ref{thm:stockmeyer} at $n=5$ (-- when the value vector has no window in $W$). ``Lower'' is certified by LRAT proofs checked by cake\_lpr and Lean; ``upper'' is a decoded circuit checked on all 32 inputs. Bold entries are exact. ``Knuth'' lists values from Knuth~\cite[\S7.1.2]{knuth4a} as recorded in our results file. For MAJ$_5$ and MOD$_3$ ($r=1$), uncapped $s=8$ runs are in progress.}""",r'\label{tab:n5}',r'\end{table}']
+ r"""\caption{Circuit sizes of the 5-input symmetric functions, one per class under output negation and input complementation. ``Stockmeyer'' is the best bound of Theorem~\ref{thm:stockmeyer} at $n=5$ (-- when the value vector has no window in $W$). ``Lower'' is certified by LRAT proofs checked by cake\_lpr and Lean; ``upper'' is a decoded circuit checked on all 32 inputs. Bold entries are exact. Upper bounds not in our earlier runs come from \lean{results/upper\_cloud.jsonl}. ``Knuth'' lists values from Knuth~\cite[\S7.1.2]{knuth4a} as recorded in our results file. For MAJ$_5$ and MOD$_3$ ($r=1$), uncapped $s=8$ runs are in progress.}""",r'\label{tab:n5}',r'\end{table}']
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'table5.tex'),'w').write('\n'.join(out)+'\n')
 print('\n'.join(out))
