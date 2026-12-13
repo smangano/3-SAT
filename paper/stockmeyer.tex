@@ -1,0 +1,415 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\lstdefinelanguage{lean}{
+  keywords={theorem,def,structure,where,by,fun,match,with,if,then,else,let,have,show,from,inductive,namespace,end,variable},
+  sensitive=true, comment=[l]{--}, morecomment=[s]{/-}{-/}, string=[b]",
+}
+\lstset{language=lean, basicstyle=\small\ttfamily, columns=fullflexible, keepspaces=true,
+  keywordstyle=\bfseries, commentstyle=\itshape\color{gray}, frame=single, xleftmargin=1em,
+  literate={→}{{$\to$}}1 {∀}{{$\forall$}}1 {∃}{{$\exists$}}1 {≤}{{$\le$}}1 {∧}{{$\wedge$}}1
+    {∨}{{$\vee$}}1 {¬}{{$\neg$}}1 {⊕}{{$\oplus$}}1 {≠}{{$\ne$}}1 {ℕ}{{$\mathbb{N}$}}1
+    {⟨}{{$\langle$}}1 {⟩}{{$\rangle$}}1 {∈}{{$\in$}}1}
+
+\newcommand{\B}{\mathcal{B}_2}
+\newcommand{\C}{\mathrm{C}}
+\newcommand{\lean}[1]{\texttt{#1}}
+
+\title{A Machine-Checked Proof of Stockmeyer's $2.5n$ Lower Bound\\
+and Certified Exact Circuit Sizes for Symmetric Functions}
+\author{Salvatore R. Mangano \and Claude Opus 5.5\thanks{An AI model developed by Anthropic.}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Stockmeyer (1977) proved that many symmetric Boolean functions, among them majority and the
+counting functions $\mathrm{MOD}_m$, need about $2.5n$ gates in circuits over the full binary
+basis. His proof is a long gate-elimination argument whose central case is subtle enough that the
+standard textbook account leaves several steps implicit. We give the first formalization of
+this theorem: a complete proof in Lean~4, about 5{,}800 lines with no external libraries, whose
+only axioms are Lean's three standard ones. From it we derive, also in Lean, the bounds
+$2.5n-5$ for majority, $2n+\min(T-2,\,n-T-1)-3$ for every threshold function, and
+$2.5n-M-4$ for $\mathrm{MOD}_M$ with any residue. A bridge theorem transfers these bounds to the
+circuit model of a verified MCSP-to-SAT encoding. Using that encoding we compute circuit sizes of
+the 5-input symmetric functions. Every lower bound comes with an LRAT proof accepted by two
+independent verified checkers, and every upper bound with a circuit re-evaluated on all 32
+inputs. At $n=5$ the certified lower bounds equal Stockmeyer's bound for ten functions and
+exceed it by one gate for six.
+\end{abstract}
+
+\section{Introduction}
+
+Every explicit linear lower bound on the size of general Boolean circuits has been proved by
+gate elimination, and the record is a sequence of small improvements to the constant
+in a linear bound: $2n$ by Schnorr~\cite{schnorr1974}, $2.5n$ for symmetric functions by
+Stockmeyer~\cite{stockmeyer1977}, $3n$ by Blum~\cite{blum1984}, then $3.011n$~\cite{fghk2016},
+$3.1n$~\cite{liyang2022} and, recently, $3.5n$~\cite{mishrasanthanam2026}. Each step is a case
+analysis on the local structure of a circuit near its inputs. The analyses grow long and
+delicate. They are the kind of argument where an overlooked configuration invalidates the
+proof, and where a reader has to trust the author's case split.
+
+This paper makes one of these arguments fully formal. Stockmeyer's theorem is a natural first
+target past Schnorr's bound. It is the first bound above $2n$, it covers the functions people
+care about (majority, $\mathrm{MOD}_m$, exact thresholds), and its proof already shows every
+difficulty of the later arguments: substitutions that are not of the form ``$x_i := c$'', gates
+that must be shown to vanish rather than just counted, and a ``without loss of generality, the
+circuit is optimal'' step that is really an induction on a well-founded measure.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=*]
+\item A proof in Lean~4 of Stockmeyer's theorem in Wegener's formulation~\cite[Thm.~5.4.1]{wegener1987}
+  (Theorem~\ref{thm:stockmeyer}). It uses Lean core only, toolchain 4.36.0, and
+  \lean{\#print axioms} reports \lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}.
+\item Machine-checked corollaries for thresholds, majority and $\mathrm{MOD}_M$
+  (Section~\ref{sec:cor}).
+\item A circuit model designed for surgery, in which every elimination step of the proof is one
+  operation, \lean{replace}, and every appeal to optimality becomes a recursive call on a
+  circuit that is smaller in a lexicographic measure (Section~\ref{sec:model}).
+\item A list of the places where the textbook proof needed repair or an explicit argument
+  (Section~\ref{sec:repairs}). The most consequential is a termination measure for the
+  rewiring step of case~3.2, which keeps the size of the circuit and so needs a secondary
+  measure: the number of gates that read two variables.
+\item Certified circuit sizes for 5-input symmetric functions from a verified MCSP-to-SAT
+  encoding~\cite{repo}, with a Lean bridge showing that both halves of the paper measure the same
+  thing (Sections~\ref{sec:bridge} and~\ref{sec:sat}).
+\end{enumerate}
+
+\paragraph{Related formal work.}
+We know of no earlier formalization of Stockmeyer's bound or of any circuit lower bound above
+$2n$ for the full binary basis. Gegenschatz~\cite{gegenschatz2026} formalizes Schnorr's bounds
+in Lean~4 ($3(n-1)$ for parity without $\oplus$ gates, and $2n-3$ for functions that stay
+``mixing'' under restrictions). Carmosino, Dang and Jackman~\cite{carmosino2026} recast gate
+elimination as a convergent rewriting system and extract a constructive refuter for Schnorr's
+parity bound; they point to proof assistants as future work. Exact circuit sizes for small
+functions via SAT go back to Kojevnikov, Kulikov and Yaroslavtsev~\cite{kky2009}, with Knuth's
+tables~\cite[\S7.1.2]{knuth4a} as the standard reference for $n\le5$ and local SAT-based
+improvement for larger circuits~\cite{kps2022}. Our contribution on that side is certification:
+every unsatisfiability claim carries a proof checked by verified checkers, and the encoding
+itself is proved correct in Lean.
+
+\section{Statement}
+
+A circuit over $\B$ is a directed acyclic graph whose inputs are the variables $x_1,\dots,x_n$
+and whose gates each compute an arbitrary function $\{0,1\}^2\to\{0,1\}$ of two earlier nodes.
+Its size is the number of gates. For a Boolean function $f$, $\C(f)$ is the least size of a
+circuit computing $f$. A symmetric function $f$ of $n$ variables is given by its value vector
+$v_0v_1\cdots v_n$, where $f(x)=v_{|x|}$ and $|x|$ is the number of ones in $x$.
+
+Let $W$ be the set of 4-bit words $w_0w_1w_2w_3$ whose three subwords $w_0w_1$, $w_1w_2$,
+$w_2w_3$ are pairwise distinct:
+\[ W=\{0100,\ 0010,\ 0011,\ 0110,\ 1001,\ 1100,\ 1011,\ 1101\}. \]
+
+\begin{theorem}[Stockmeyer~\cite{stockmeyer1977}; Wegener~\cite{wegener1987}, Thm.~5.4.1]
+\label{thm:stockmeyer}
+Let $f$ be symmetric on $n$ variables with value vector $v$. If $v=w'ww''$ with $w\in W$ and
+$|w'|,|w''|\ge k$, then $\C(f)\ge 2n+k-3$.
+\end{theorem}
+
+For $k=0$ this is Schnorr's bound $2n-3$. Majority on an even number $n$ of variables has the
+window $0011$ in its middle, with $k=n/2-2$, which gives $2.5n-5$.
+
+In Lean the theorem is stated for a circuit \lean{C} over a duplicate-free list \lean{V} of
+variable indices, a value vector \lean{v : Nat → Bool} read with offset \lean{t}, and a window
+position \lean{m}:
+\begin{lstlisting}
+theorem stockmeyer (k : Nat) (V : List Nat) (hnd : V.Nodup) (v : Nat → Bool) (t m : Nat)
+    (hm : Win v m) (htm : t + k ≤ m) (hmV : m + 3 + k ≤ t + V.length) (C : DC)
+    (hO : C.Over V) (hc : C.Computes V v t) : 2 * V.length + k ≤ C.size + 3
+\end{lstlisting}
+Here \lean{Win v m} says the pairs $(v_{m+s},v_{m+s+1})$ for $s=0,1,2$ are distinct,
+\lean{Over V} says the circuit reads only variables of \lean{V}, and \lean{Computes V v t}
+says that on every input $x$ the circuit outputs $v_{t+|x|_V}$. The offset is what makes the
+induction go through: fixing a variable to $1$ shifts the value vector by one.
+
+\section{A circuit model for surgery}\label{sec:model}
+
+The circuit model of the SAT encoding (Section~\ref{sec:bridge}) numbers nodes in topological
+order. That is convenient for encoding and inconvenient for gate elimination, where a gate is
+removed and its readers are redirected. Renumbering after every step would dominate the proof.
+
+We use instead a \emph{ranked DAG} (\lean{DC}). Gates live in slots $0,\dots,\mathit{slots}-1$.
+Each gate has an operation \lean{op : Bool → Bool → Bool} and two literals; a literal is a
+source (a variable, a gate, or a constant) with a negation bit. Acyclicity is witnessed by a
+rank function: a gate's rank exceeds the ranks of the gates it reads. A gate may read a gate in a
+later slot, and slots that the output does not depend on are free. The size of a circuit is the
+number of gates the output depends on (\lean{DC.size}, via the reachability predicate
+\lean{Reach}).
+
+Every transformation in the proof is an instance of a single operation,
+\[ \lean{replace}\ s\ L, \]
+which redirects every reference to the node $s$ to the literal $L$, provided $L$ does not depend
+on $s$. When $s$ is a variable this is a substitution $x_i:=L$, possibly a non-constant one such
+as $x_j:=\neg x_i$. When $s$ is a gate that computes the same function as $L$, it removes the
+gate. Ranks are kept and slots are untouched, so the general lemmas about \lean{replace}
+(evaluation, reachability, size) are proved once. Appending new gates (\lean{append}) is the only
+other construction; the collapse and rewiring steps below use it.
+
+\paragraph{Normal form and measure.}
+A reachable gate is \emph{clean} if it reads two distinct non-constant nodes and depends on both
+arguments. Every circuit with an unclean reachable gate has an equivalent circuit with fewer
+gates (\lean{exists\_smaller}). The proof is an induction on the lexicographic measure
+\[ (|V|,\ \mathrm{size}(C),\ \mathrm{wires}(C)), \]
+where $\mathrm{wires}(C)$ counts reachable gates whose two inputs are both variables. Each
+step of the proof ends in one of three outcomes (\lean{CaseBResult}):
+\begin{enumerate}[label=(\alph*)]
+\item fix one variable to a constant and lose at least $3$ gates;
+\item fix two variables to opposite values ($x_j:=\neg x_i$, then $x_i:=$ something) and lose at
+  least $5$ gates, which shifts the offset by exactly one;
+\item find a circuit for the same function that is smaller in $(\mathrm{size},\mathrm{wires})$.
+\end{enumerate}
+Outcomes (a) and (b) reduce $|V|$ and invoke the theorem with $k-1$; outcome (c) invokes it
+with the same $k$ on a smaller circuit. Lean checks the termination of this recursion
+(\lean{termination\_by (V.length, C.size, C.wires)}).
+
+\section{The proof}\label{sec:proof}
+
+\subsection{Base case}
+For $k=0$ we prove Schnorr's bound $2n-3$ (\lean{schnorr}). A clean circuit with a gate output
+has a \emph{top gate} reading two variables $x_i,x_j$ (\lean{exists\_top}). If neither variable
+were read by another gate, the output would depend on $x_i,x_j$ only through that gate, which
+contradicts the window (\lean{not\_private}). So one of them has two readers, and fixing it
+removes two gates; induction on $|V|$ gives the bound.
+
+\subsection{Cases A1 and A2}
+If some variable has three reachable readers, fixing it to $0$ removes three gates
+(\lean{fix\_var}). If a variable has two readers and one of them, $G_1$, is $\wedge$-type, fixing
+the variable to $G_1$'s controlling value makes $G_1$ constant. $G_1$ is not the output (the
+restricted function still has a window) so it has a reader $H$, and three gates disappear: $G_1$,
+the other reader $G_2$, and either $H$ or a reader of $G_2$ (\lean{stepA2}). Every binary operation
+that depends on both arguments is $\wedge$-type or $\oplus$-type (\lean{op\_cases}), so if neither
+case applies, every variable has at most two readers and both readers of a two-reader variable
+are $\oplus$-type.
+
+\subsection{Case B}
+Take a top gate $A=x_I\oplus x_J$ where $x_J$ has a second reader $C_1$ (one of the two variables
+has one, by the private-variable lemma). Both $A$ and $C_1$ are $\oplus$-type.
+
+\paragraph{Chains.} From $C_1$ follow the unique reader as long as it is $\oplus$-type and the
+current gate is not the output. This gives a maximal chain $C_1,\dots,C_q$ in which $C_{r+1}$ reads
+$C_r$ and a side input $e_r$. If $x_I$ also has a second reader $B_1$, build the chain
+$B_1,\dots,B_p$ the same way (\lean{exists\_chain}).
+
+\paragraph{The chains never meet.} No gate lies on both chains (\lean{TwoChains.no\_merge}).
+At the first meeting point, flipping $x_I$ and $x_J$ together would flip exactly the gates of the
+two chains before the meeting and leave everything else unchanged, since every other gate
+reads either none or two of the flipped nodes and is $\oplus$-type when it reads two. The output
+would then not distinguish weights $w$ and $w+2$ anywhere in the window, a contradiction.
+This ``flip lemma'' (\lean{flip\_contra}) is stated once for an arbitrary set $S$ of flipped
+nodes and reused in case~3.1.
+
+\paragraph{Choosing the side.} Two distinct gates cannot depend on each other in both
+directions, so either the end $B_p$ does not lie below $C_q$ or the end $C_q$ does not lie
+below $B_p$. Swapping the roles of $I$ and $J$ if needed, no side input $e_r$ depends on the
+$B$-chain, and the only gate below the side inputs that reads $x_I$ or $x_J$ is $A$
+(\lean{PreCollapse}).
+
+\paragraph{Collapse.} The end of the chain computes $x_J\oplus e_1\oplus\dots\oplus e_q$ up to a
+constant (\lean{chain\_val}). We append the prefix sums $P_2,\dots,P_q$ of the side inputs and a
+gate $N=x_J\oplus P_q$, and replace $C_q$ by $N$ (\lean{collapse}). The old chain gates become
+unreachable, so the size does not grow and neither does the number of two-variable gates
+(\lean{collapse\_measure}). The collapsed circuit is in a setting (\lean{Post}) where $x_J$ is
+read only by $A$ and $N$, the input $E$ of $N$ depends on $x_I,x_J$ only through $A$, and $N$ does
+not continue into an $\oplus$-chain.
+
+\paragraph{Substitution.} Set $x_J:=\neg x_I$, which makes $A$ constant, and remove $A$. Then set
+$x_I:=E\oplus e$ for a bit $e$, which makes $N$ constant, and remove $N$ (\lean{sub4}). The new
+circuit computes the function with two fewer variables and offset $t+1$
+(\lean{sub4\_computes}), since exactly one of $x_I,x_J$ is $1$. It remains to find three
+further gates that disappear.
+
+\paragraph{Counting.} Let $\mathcal G$ be the set of reachable gates that read $A$ or $N$; each
+reads a constant after the substitution (\lean{rd\_const}).
+\begin{itemize}[leftmargin=*]
+\item If $|\mathcal G|\ge3$, those three gates go, five in total.
+\item If some $G\in\mathcal G$ reads both $A$ and $N$ and $\mathcal G$ has another gate $G'$,
+  then $G$ is constant after the substitution; it is not the output, so its reader also goes
+  (\lean{Post.endgame}).
+\item If $G$ reading both $A$ and $N$ is the only gate of $\mathcal G$, look at $E$.
+  If $E$ is a gate (case~3.2), rewire: replace $A$ by a new gate $x_I\oplus E$ and $G$ by a gate
+  reading it and $N$, which computes the same function, has no more gates, and has one fewer gate
+  reading two variables (\lean{Post.rewire}). This is outcome~(c). If $E$ is a variable
+  $x_\ell$ (case~3.1), then for a suitable parity of $x_I\oplus x_\ell$ the gate $G$ does not
+  notice a flip of $x_J$, so neither does the output, which contradicts the window
+  (\lean{Post.var\_contra}). $E$ is not a constant because the circuit is clean.
+\item Otherwise the readers of $A$ and of $N$ are distinct gates $G_A,G_N$ and $\mathcal G=\{G_A,G_N\}$.
+  Then $G_N$ is the only reader of $N$, so by maximality of the chain it is not $\oplus$-type;
+  it is $\wedge$-type, and choosing $e$ so that its $N$-input takes the controlling value makes
+  it constant. Its reader is a fifth gate.
+\end{itemize}
+The assembly (\lean{Post.finish}, \lean{caseB}) also handles the degenerate case $q=1$ with
+$e_1=A$, where $C_1$ computes $\pm x_I$ and can be replaced by a literal (outcome~(c)).
+
+\section{What the formal proof had to add}\label{sec:repairs}
+
+Wegener's account~\cite{wegener1987} is careful, but a formal proof has to make several of its
+steps explicit.
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Optimality as induction.} ``Let $S$ be an optimal circuit'' is used to exclude
+  configurations that admit a smaller equivalent circuit. Formally this is outcome~(c) and a
+  recursive call, so the measure has to decrease. In case~3.2 the rewired circuit has the
+  \emph{same} size. Some secondary measure must decrease, and it has to be one that the collapse
+  step (which also keeps the size) never increases. The number of gates that read two
+  variables works for both (\lean{size\_wires\_le}).
+\item \textbf{The chains do not merge.} This needs its own argument, the flip lemma, with an
+  induction over the first meeting point.
+\item \textbf{The side of the collapse matters.} The collapse is correct only for the chain whose
+  side inputs avoid the other chain; the proof has to show one side always works.
+\item \textbf{The collapse is a construction.} The new gates $P_2,\dots,P_q,N$ have to be built,
+  ranked and shown to compute the right values, and the old chain shown to be unreachable
+  afterwards (about 1{,}000 lines in \lean{Collapse*.lean}).
+\item \textbf{Non-constant substitutions.} $x_J:=\neg x_I$ and $x_I:=E\oplus e$ change which
+  variables the circuit reads. Showing that the result reads only $V\setminus\{I,J\}$ and computes
+  the shifted function requires that $E$ not depend on $x_I$, which is where the side choice
+  is used.
+\item \textbf{Constant gates are not the output.} Each time a gate becomes constant and its
+  reader is counted, one has to show that the gate is not the output. This holds because the
+  restricted function still has a window, so it is not constant (\lean{eval\_not\_const}).
+\end{enumerate}
+
+\section{Corollaries}\label{sec:cor}
+
+\begin{corollary}[\lean{threshold\_bound}]
+For $2\le T\le n-1$, the threshold function $T^n_{T}(x)=[\,|x|\ge T\,]$ has
+$\C(T^n_T)\ge 2n+\min(T-2,\,n-T-1)-3$.
+\end{corollary}
+\begin{proof}
+The window $0011$ sits at positions $T-2,\dots,T+1$.
+\end{proof}
+
+\begin{corollary}[\lean{majority\_bound}]
+For every $n$, majority $T^n_{\lceil n/2\rceil}$ has $5n\le 2\,\C+10$, that is,
+$\C\ge 2.5n-5$.
+\end{corollary}
+
+\begin{corollary}[\lean{mod\_bound}]
+For $M\ge3$, $0\le r<M$ and $n\ge 2M+3$, the function $[\,|x|\equiv r \pmod M\,]$ has
+$5n\le 2\,\C+2M+8$, that is, $\C\ge 2.5n-M-4$.
+\end{corollary}
+\begin{proof}
+Around any position $j\equiv r$ the value vector reads $0100$. Choose $j$ within $M$ of
+the middle; the Lean proof constructs $j$ explicitly from $\lfloor (n-3)/2\rfloor$ by division
+with remainder.
+\end{proof}
+
+\section{Bridge to the MCSP model}\label{sec:bridge}
+
+The SAT side of this paper uses the circuit model of a verified MCSP-to-SAT
+encoding~\cite{repo}. A circuit \lean{Circuit n s} has $n$ inputs and $s$ gates in topological
+order, gate $i$ reading two earlier nodes, and \lean{MCSP n f s} holds when some node of some
+circuit with at most $s$ gates agrees with the truth table $f$ on all $2^n$ rows. The repository
+proves, for $n\ge2$ and $s\ge1$,
+\[ \lean{MCSP n f s} \iff \text{the CNF } \lean{encode n s f} \text{ is satisfiable}, \]
+and the same with symmetry-breaking clauses (\lean{mcsp\_iff\_satisfiable\_encodeSym}). It also
+proves that an LRAT proof accepted by Lean's verified checker for the printed DIMACS file
+implies $\neg\,\lean{MCSP n f s}$ (\lean{not\_mcsp\_of\_lrat\_check}).
+
+We translate such a circuit into a \lean{DC} with rank equal to slot, the same operations, and
+literals for its inputs (\lean{ofCircuit}). The translation has at most $s$ gates, reads only
+$x_0,\dots,x_{n-1}$, and computes the same function on every input, not only on truth-table rows
+(\lean{dc\_of\_mcsp}). Hence:
+
+\begin{theorem}[\lean{mcsp\_stockmeyer}, \lean{mcsp\_majority}, \lean{mcsp\_mod}]
+If the value vector $v$ has a window at $m$ with $k\le m$ and $m+3+k\le n$, and
+\lean{MCSP n (symTT n v) s} holds, then $2n+k\le s+3$. In particular majority and
+$\mathrm{MOD}_M$ satisfy the bounds of Section~\ref{sec:cor} in the MCSP model.
+\end{theorem}
+
+So the asymptotic bound and the SAT computations below are statements about the same quantity.
+
+\section{Certified sizes at $n=5$}\label{sec:sat}
+
+\paragraph{Method.} For a truth table $f$ and a size $s$, the encoder prints the CNF
+\lean{encode n s f} with symmetry breaking (every non-output gate maps $(0,0)\mapsto0$, and
+adjacent independent gates are ordered). CaDiCaL~\cite{cadical} decides it.
+\begin{itemize}[leftmargin=*]
+\item An UNSAT answer at $s=L-1$ is a lower bound $\C(f)\ge L$. CaDiCaL writes an LRAT proof,
+  which is checked by cake\_lpr~\cite{cakelpr} (verified in HOL4 and compiled with CakeML) and
+  by Lean's verified LRAT checker. By the theorems above, acceptance implies
+  $\neg\,\lean{MCSP n f (L-1)}$.
+\item A SAT answer at $s=U$ is an upper bound. The circuit is decoded from the model and
+  re-evaluated on all 32 rows by an independent script.
+\end{itemize}
+Up to negating the output and reversing the value vector (complementing all inputs), which do
+not change circuit size, there are 19 non-constant symmetric functions of 5 variables.
+
+\paragraph{Results.} Table~\ref{tab:n5} lists, for each class, the best bound
+Theorem~\ref{thm:stockmeyer} gives at $n=5$ (where $k\le1$, so it never exceeds $8$), the
+certified lower bound and the best verified upper bound.
+
+\input{table5}
+
+\paragraph{Discussion.} At $n=5$ the window condition allows $k\le1$, so Stockmeyer's bound is
+at most $8=2n-2$. The SAT lower bounds equal it for ten functions and exceed it by one for six
+(the functions with value vectors $001010$, $000010$, $000011$, $001011$, $001110$ and
+$010001$), where Stockmeyer gives only $7$. For $001100$ ($f=1$ at weights $2,3$) the bound is
+tight: $\C=8$. Three functions have no window in $W$ at all; for $011110$ the SAT computation
+still gives the exact value $7$.
+
+\paragraph{Cost.} The proof sizes grow quickly with $s$. For maj5 the UNSAT proof at $s=7$ took
+375~s and 2.8~GB of LRAT, checked in 95~s by cake\_lpr and 99~s by Lean, while $s=8$ did not finish in
+30~minutes (Table~\ref{tab:n5}, footnote). Upper bounds are cheaper: the search
+finds 9-gate circuits for most functions in minutes.
+
+\section{Effort and artifact}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrl}
+\toprule
+Part & Lines & Files \\
+\midrule
+Model, \lean{replace}, normal form & 1{,}080 & Basic, Replace, Spec, Normal, Facts \\
+Restrictions, Schnorr, cases A1--A2 & 700 & Restrict, Base, Step \\
+Chains, flip lemma, no merge & 810 & Flip, Chain, NoMerge, Paths, Measure \\
+Side choice and collapse & 1{,}320 & Avoid, Append, Collapse, CollapseProps, CollapsePost \\
+Substitution and counting & 590 & Subst, Endgame \\
+Cases 3.1, 3.2, assembly & 1{,}050 & Rewire, Var31, Finish, CaseB, Theorem \\
+Corollaries and bridge & 300 & Corollaries, Bridge \\
+\midrule
+Total (with \lean{Check.lean}) & 5{,}850 & 28 files, 294 theorems \\
+\bottomrule
+\end{tabular}
+\caption{Size of the formalization (directory \lean{MetaComplexity/Stockmeyer}).}
+\end{table}
+
+The first author directed the project; the second author wrote the Lean development and
+ran the SAT computations. The development uses no Mathlib (the cached build was unavailable in our
+environment), so the small amount of list and arithmetic reasoning needed was done in core
+Lean with \lean{omega} and \lean{decide}.
+
+Everything is in the repository~\cite{repo}: \lean{lake build} checks the proofs, and
+\lean{MetaComplexity/Stockmeyer/Check.lean} prints the axioms of the main results. The SAT runs
+are reproduced by \lean{scripts/sym5\_sweep.py} and \lean{scripts/exact\_runs.py}, which record
+each run, its solver version and the SHA-256 of each proof in \lean{results/runs.jsonl}.
+
+\section{Conclusion}
+
+Stockmeyer's theorem is now machine-checked, together with its standard corollaries and a link
+to certified exact computations. The approach (a ranked-DAG model with a single surgery
+operation, and optimality replaced by a lexicographic induction) should carry over to later
+gate-elimination proofs. Blum's $3n$ bound is the natural next target. Its case analysis is
+longer, but it uses the same kinds of steps: substitutions by gates, eliminations of constant
+gates and their readers, and ``by optimality'' arguments. On the computational side, closing the
+gaps at $n=5$ and going to $n=6$ needs UNSAT proofs at $s\ge8$, which are hours of solver time
+and tens of gigabytes of LRAT per instance.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

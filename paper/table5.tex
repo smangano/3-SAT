@@ -1,0 +1,30 @@
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lllcccc}
+\toprule
+$v_0\cdots v_5$ & $f=1$ at weights & name & Stockmeyer & lower & upper & Knuth \\
+\midrule
+000001 & $\{5\}$ & AND$_5$ & -- & \textbf{4} & \textbf{4} & 4 \\
+010101 & $\{1,3,5\}$ & XOR$_5$ & -- & \textbf{4} & \textbf{4} & 4 \\
+011110 & $\{1,2,3,4\}$ &  & -- & \textbf{7} & \textbf{7} &  \\
+001010 & $\{2,4\}$ &  & 7 & \textbf{8} & \textbf{8} &  \\
+001100 & $\{2,3\}$ &  & 8 & \textbf{8} & \textbf{8} &  \\
+000010 & $\{4\}$ &  & 7 & 8 & ? &  \\
+000011 & $\{4,5\}$ &  & 7 & 8 & ? & 10 \\
+000100 & $\{3\}$ &  & 8 & 8 & 9 & 9 \\
+000101 & $\{3,5\}$ &  & 8 & 8 & ? &  \\
+000110 & $\{3,4\}$ &  & 8 & 8 & ? &  \\
+000111 & $\{3,4,5\}$ & MAJ$_5$ & 8 & 8 & 9 & 9 \\
+001001 & $\{2,5\}$ & MOD$_3$, $r\in\{0,2\}$ & 8 & 8 & ? & 10 \\
+001011 & $\{2,4,5\}$ &  & 7 & 8 & ? &  \\
+001101 & $\{2,3,5\}$ &  & 8 & 8 & ? &  \\
+001110 & $\{2,3,4\}$ &  & 7 & 8 & ? &  \\
+010001 & $\{1,5\}$ &  & 7 & 8 & ? &  \\
+010010 & $\{1,4\}$ & MOD$_3$, $r=1$ & 8 & 8 & 9 & 9 \\
+010110 & $\{1,3,4\}$ &  & 8 & 8 & ? &  \\
+011001 & $\{1,2,5\}$ &  & 8 & 8 & ? &  \\
+\bottomrule
+\end{tabular}
+\caption{Circuit sizes of the 5-input symmetric functions, one per class under output negation and input complementation. ``Stockmeyer'' is the best bound of Theorem~\ref{thm:stockmeyer} at $n=5$ (-- when the value vector has no window in $W$). ``Lower'' is certified by LRAT proofs checked by cake\_lpr and Lean; ``upper'' is a decoded circuit checked on all 32 inputs. Bold entries are exact. ``Knuth'' lists values from Knuth~\cite[\S7.1.2]{knuth4a} as recorded in our results file. For MAJ$_5$ and MOD$_3$ ($r=1$), uncapped $s=8$ runs are in progress.}
+\label{tab:n5}
+\end{table}
