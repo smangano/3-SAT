@@ -22,11 +22,13 @@ def flip2 (x : Nat → Bool) (i j : Nat) : Nat → Bool :=
 
 theorem flip_values {S : Src → Prop} [DecidablePred S] {i j : Nat}
     (hvar : ∀ k, S (.var k) ↔ (k = i ∨ k = j)) (hconst : ∀ c, ¬ S (.const c))
+    (x : Nat → Bool)
     (hin : ∀ g, C.Reach g → S (.gate g) →
       XorType (C.gates g).op ∧ (S (C.gates g).a.src ↔ ¬ S (C.gates g).b.src))
     (hout : ∀ g, C.Reach g → ¬ S (.gate g) →
       (S (C.gates g).a.src ↔ S (C.gates g).b.src) ∧
-      (S (C.gates g).a.src → XorType (C.gates g).op)) (x : Nat → Bool) :
+      (S (C.gates g).a.src → (C.gates g).op (!C.lv x (C.gates g).a) (!C.lv x (C.gates g).b) =
+        (C.gates g).op (C.lv x (C.gates g).a) (C.lv x (C.gates g).b))) :
     ∀ u, (∀ g, u = .gate g → C.Reach g) →
       C.sv (flip2 x i j) u = xor (decide (S u)) (C.sv x u) := by
   intro u
@@ -48,10 +50,17 @@ theorem flip_values {S : Src → Prop} [DecidablePred S] {i j : Nat}
           fun g' e => C.reach_b hg (by rw [e]; exact C.dep_self _)
         have ha := ih _ (C.srk_a g) (fun g' e => ia g' e)
         have hb := ih _ (C.srk_b g) (fun g' e => ib g' e)
-        rw [sv_gate, sv_gate]; unfold lv; rw [ha, hb]
+        rw [sv_gate, sv_gate]
+        have la : C.lv (flip2 x i j) (C.gates g).a =
+            xor (decide (S (C.gates g).a.src)) (C.lv x (C.gates g).a) := by
+          unfold lv; rw [ha]; cases decide (S (C.gates g).a.src) <;> simp
+        have lb : C.lv (flip2 x i j) (C.gates g).b =
+            xor (decide (S (C.gates g).b.src)) (C.lv x (C.gates g).b) := by
+          unfold lv; rw [hb]; cases decide (S (C.gates g).b.src) <;> simp
+        rw [la, lb]
         by_cases hS : S (.gate g)
         · obtain ⟨hx, hab⟩ := hin g hg hS
-          rw [hx, hx (xor _ _)]
+          rw [hx, hx (C.lv x _)]
           by_cases hsa : S (C.gates g).a.src
           · have hsb : ¬ S (C.gates g).b.src := hab.1 hsa
             simp [hS, hsa, hsb]
@@ -60,10 +69,14 @@ theorem flip_values {S : Src → Prop} [DecidablePred S] {i j : Nat}
         · obtain ⟨hab, hx⟩ := hout g hg hS
           by_cases hsa : S (C.gates g).a.src
           · have hsb := hab.1 hsa
-            rw [hx hsa, hx hsa (xor _ _)]
-            simp [hS, hsa, hsb]
+            simp only [hS, hsa, hsb, decide_true, decide_false, Bool.true_xor, Bool.false_xor]
+            exact hx hsa
           · have hsb : ¬ S (C.gates g).b.src := fun h => hsa (hab.2 h)
             simp [hS, hsa, hsb]
+
+theorem xor_flip_inv {op : Bool → Bool → Bool} (h : XorType op) (p q : Bool) :
+    op (!p) (!q) = op p q := by
+  rw [h, h p q]; cases p <;> cases q <;> rfl
 
 /-- **Flip lemma.** Under the hypotheses above (and if the output is not in `S`), a function with
 a window is impossible. -/
@@ -79,7 +92,8 @@ theorem flip_contra {V : List Nat} (hnd : V.Nodup) {v : Nat → Bool} {t m : Nat
     (hoS : ¬ S C.out.src) : False := by
   have hev : ∀ x, C.eval (flip2 x i j) = C.eval x := by
     intro x; unfold eval lv
-    rw [flip_values hvar hconst hin hout x _ (fun g e => by
+    rw [flip_values hvar hconst x hin (fun g hg hS => ⟨(hout g hg hS).1,
+      fun ha => xor_flip_inv ((hout g hg hS).2 ha) _ _⟩) _ (fun g e => by
       unfold Reach; rw [e]; exact C.dep_self _)]
     simp [hoS]
   let V' := (V.erase i).erase j
