@@ -1120,12 +1120,12 @@ def xor4ProofS2 : String := "659 -16 -40 0 646 648 649 652 653 655 658 379 343 3
 "
 
 theorem maj3_not_three : ¬ MCSP 3 maj3 3 :=
-  not_mcsp_of_lratAccepts (by decide) (by decide) (proof := maj3ProofS3) (by native_decide)
+  not_mcsp_of_lratAccepts false (by decide) (by decide) (proof := maj3ProofS3) (by native_decide)
 
 /-- **3-input majority has circuit size exactly 4.** -/
 theorem maj3_size : MCSP 3 maj3 4 ∧ ¬ MCSP 3 maj3 3 := ⟨maj3_mcsp_four, maj3_not_three⟩
 
 theorem xor4_not_two : ¬ MCSP 4 xor4 2 :=
-  not_mcsp_of_lratAccepts (by decide) (by decide) (proof := xor4ProofS2) (by native_decide)
+  not_mcsp_of_lratAccepts false (by decide) (by decide) (proof := xor4ProofS2) (by native_decide)
 
 end MetaComplexity.Examples

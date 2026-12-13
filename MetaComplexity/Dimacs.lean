@@ -1,4 +1,4 @@
-import MetaComplexity.MCSP
+import MetaComplexity.Symmetry
 import Std.Tactic.BVDecide.LRAT.Checker
 import Std.Tactic.BVDecide.LRAT.Parser
 
@@ -14,9 +14,9 @@ import Std.Tactic.BVDecide.LRAT.Parser
 `unrank` inverts it on every variable that occurs in the encoding (`unrank_rank`), so renaming
 preserves satisfiability. Two renamed forms are provided:
 
-* `toDimacs n s f`, the clauses as lists of nonzero integers, exactly as printed by `mcsp2cnf`
+* `toDimacs sym n s f`, the clauses of `enc sym n s f` (with or without symmetry breaking) as lists of nonzero integers, exactly as printed by `mcsp2cnf`
   (`dimacsSatisfiable_iff`);
-* `toStd n s f`, the same clauses as a `Std.Sat.CNF Nat`, the input format of the LRAT checker
+* `toStd sym n s f`, the same clauses as a `Std.Sat.CNF Nat`, the input format of the LRAT checker
   that ships with Lean and is proved sound in Lean's standard library
   (`Std.Tactic.BVDecide.LRAT.check_sound`).
 
@@ -162,19 +162,69 @@ theorem simplifyClause_subset {V : Type} {c d : Clause V} (h : CNF.simplifyClaus
       · exact Or.inl rfl
       · exact Or.inr (ih hd' l hl)
 
-theorem varsIn_encode {n s : Nat} (hs : 0 < s) (f : Nat → Bool) :
-    VarsIn (InRange n s) (encode n s f) := by
+theorem varsIn_simplify {V : Type} {P : V → Prop} {F : CNF V} (h : VarsIn P F) :
+    VarsIn P (CNF.simplify F) := by
   intro d hd v b hl
-  simp only [encode, CNF.simplify, List.mem_filterMap] at hd
+  simp only [CNF.simplify, List.mem_filterMap] at hd
   obtain ⟨c, hc, hcd⟩ := hd
-  exact varsIn_encodeRaw hs f c hc v b (simplifyClause_subset hcd _ hl)
+  exact h c hc v b (simplifyClause_subset hcd _ hl)
 
-theorem encode_vars {n s : Nat} (f : Nat → Bool) :
-    ∀ c ∈ encode n s f, ∀ l ∈ c, ∃ v b, l = .var v b := by
+theorem simplify_vars {V : Type} (F : CNF V) :
+    ∀ c ∈ CNF.simplify F, ∀ l ∈ c, ∃ v b, l = .var v b := by
   intro d hd
-  simp only [encode, CNF.simplify, List.mem_filterMap] at hd
+  simp only [CNF.simplify, List.mem_filterMap] at hd
   obtain ⟨c, -, hcd⟩ := hd
   exact CNF.simplifyClause_vars hcd
+
+theorem varsIn_append {V : Type} {P : V → Prop} {F G : CNF V} (hF : VarsIn P F)
+    (hG : VarsIn P G) : VarsIn P (F ++ G) := by
+  intro c hc
+  rcases List.mem_append.1 hc with h | h
+  · exact hF c h
+  · exact hG c h
+
+theorem varsIn_zeroClauses (n s : Nat) : VarsIn (InRange n s) (zeroClauses s) := by
+  intro c hc v b hl
+  simp only [zeroClauses, List.mem_map, List.mem_range] at hc
+  obtain ⟨i, hi, rfl⟩ := hc
+  simp only [List.mem_singleton, Lit.var.injEq] at hl
+  obtain ⟨rfl, -⟩ := hl
+  show i < s
+  omega
+
+theorem varsIn_orderClauses (n s : Nat) : VarsIn (InRange n s) (orderClauses n s) := by
+  intro c hc v b hl
+  simp only [orderClauses, List.mem_flatMap, List.mem_range, List.mem_map, List.mem_filter] at hc
+  obtain ⟨i, hi, ⟨j, k⟩, hp, ⟨j', k'⟩, ⟨hq, -⟩, rfl⟩ := hc
+  rw [mem_pairs] at hp hq
+  simp only at hp hq
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Lit.var.injEq] at hl
+  rcases hl with ⟨rfl, -⟩ | ⟨rfl, -⟩
+  · exact ⟨by omega, by omega, by omega⟩
+  · exact ⟨by omega, by omega, by omega⟩
+
+/-- The encoding used: with symmetry breaking (`sym = true`) or without. -/
+def enc (sym : Bool) (n s : Nat) (f : Nat → Bool) : CNF EncVar :=
+  if sym then encodeSym n s f else encode n s f
+
+theorem mcsp_iff_satisfiable_enc (sym : Bool) {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s)
+    (f : Nat → Bool) : MCSP n f s ↔ CNF.Satisfiable (enc sym n s f) := by
+  cases sym
+  · exact mcsp_iff_satisfiable_encode hn hs f
+  · exact mcsp_iff_satisfiable_encodeSym hn hs f
+
+theorem varsIn_enc (sym : Bool) {n s : Nat} (hs : 0 < s) (f : Nat → Bool) :
+    VarsIn (InRange n s) (enc sym n s f) := by
+  cases sym
+  · exact varsIn_simplify (varsIn_encodeRaw hs f)
+  · exact varsIn_simplify (varsIn_append (varsIn_encodeRaw hs f)
+      (varsIn_append (varsIn_zeroClauses n s) (varsIn_orderClauses n s)))
+
+theorem enc_vars (sym : Bool) {n s : Nat} (f : Nat → Bool) :
+    ∀ c ∈ enc sym n s f, ∀ l ∈ c, ∃ v b, l = .var v b := by
+  cases sym
+  · exact simplify_vars _
+  · exact simplify_vars _
 
 /-! ### Renaming to numbered variables -/
 
@@ -227,8 +277,8 @@ theorem holds_unrank {n s : Nat} {F : CNF EncVar} (hF : VarsIn (InRange n s) F)
 def dimacsLit (p : Nat × Bool) : Int := if p.2 then (p.1 : Int) else -(p.1 : Int)
 
 /-- The clauses of `encode n s f` in DIMACS form: lists of nonzero integers. -/
-def toDimacs (n s : Nat) (f : Nat → Bool) : List (List Int) :=
-  (encode n s f).map fun c => (c.filterMap (numLit n s)).map dimacsLit
+def toDimacs (sym : Bool) (n s : Nat) (f : Nat → Bool) : List (List Int) :=
+  (enc sym n s f).map fun c => (c.filterMap (numLit n s)).map dimacsLit
 
 /-- DIMACS semantics: literal `x` holds under `τ` when `τ |x|` is the sign of `x`. -/
 def DimacsSatisfiable (F : List (List Int)) : Prop :=
@@ -252,13 +302,13 @@ theorem dimacsLit_holds (τ : Nat → Bool) {p : Nat × Bool} (hp : 1 ≤ p.1) :
 
 /-- **The printed DIMACS file is faithful.** For `n ≥ 2` and `s ≥ 1`, the integer clauses that
 `mcsp2cnf` prints are satisfiable iff `f` has a circuit with at most `s` gates. -/
-theorem dimacsSatisfiable_iff {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s) (f : Nat → Bool) :
-    DimacsSatisfiable (toDimacs n s f) ↔ MCSP n f s := by
-  rw [mcsp_iff_satisfiable_encode hn hs]
-  have hvar := encode_vars (n := n) (s := s) f
-  have hF := varsIn_encode (n := n) hs f
-  have key : ∀ τ : Nat → Bool, (∀ c ∈ toDimacs n s f, ∃ x ∈ c, τ x.natAbs = decide (0 < x)) ↔
-      CNF.Holds (fun v => τ (rank n s v)) (encode n s f) := by
+theorem dimacsSatisfiable_iff (sym : Bool) {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s)
+    (f : Nat → Bool) : DimacsSatisfiable (toDimacs sym n s f) ↔ MCSP n f s := by
+  rw [mcsp_iff_satisfiable_enc sym hn hs]
+  have hvar := enc_vars sym (n := n) (s := s) f
+  have hF := varsIn_enc sym (n := n) hs f
+  have key : ∀ τ : Nat → Bool, (∀ c ∈ toDimacs sym n s f, ∃ x ∈ c, τ x.natAbs = decide (0 < x)) ↔
+      CNF.Holds (fun v => τ (rank n s v)) (enc sym n s f) := by
     intro τ
     constructor
     · intro h c hc
@@ -291,13 +341,13 @@ theorem dimacsSatisfiable_iff {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s) (f : Nat
 
 /-- The clauses of `encode n s f` as a `Std.Sat.CNF Nat`, the input of Lean's LRAT checker. Its
 atoms count from `0`: DIMACS variable `m` is atom `m - 1`. -/
-def toStd (n s : Nat) (f : Nat → Bool) : Std.Sat.CNF Nat :=
-  ⟨((encode n s f).map fun c =>
+def toStd (sym : Bool) (n s : Nat) (f : Nat → Bool) : Std.Sat.CNF Nat :=
+  ⟨((enc sym n s f).map fun c =>
     Std.Sat.CNF.Clause.ofLiterals (c.filterMap (numLitBy (fun v => rank n s v - 1)))).toArray⟩
 
-theorem toStd_eval {n s : Nat} (f : Nat → Bool) (τ : Nat → Bool) :
-    (toStd n s f).eval τ = true ↔ CNF.Holds (fun v => τ (rank n s v - 1)) (encode n s f) := by
-  have hvar := encode_vars (n := n) (s := s) f
+theorem toStd_eval (sym : Bool) {n s : Nat} (f : Nat → Bool) (τ : Nat → Bool) :
+    (toStd sym n s f).eval τ = true ↔ CNF.Holds (fun v => τ (rank n s v - 1)) (enc sym n s f) := by
+  have hvar := enc_vars sym (n := n) (s := s) f
   simp only [toStd, Std.Sat.CNF.eval, Std.Sat.CNF.Clause.eval,
     Std.Sat.CNF.Clause.literals_ofLiterals, List.all_toArray, List.all_map, List.all_eq_true,
     Function.comp, List.any_eq_true, beq_iff_eq, Prod.exists]
@@ -312,30 +362,32 @@ theorem toStd_eval {n s : Nat} (f : Nat → Bool) (τ : Nat → Bool) :
 
 /-- **Certified lower bounds.** If Lean's verified LRAT checker accepts a proof for
 `toStd n s f`, then `f` has no circuit with `s` gates or fewer. -/
-theorem not_mcsp_of_lrat_check {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s) {f : Nat → Bool}
-    (proof : Array LRAT.IntAction) (h : LRAT.check proof (toStd n s f) = true) :
+theorem not_mcsp_of_lrat_check (sym : Bool) {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s)
+    {f : Nat → Bool} (proof : Array LRAT.IntAction) (h : LRAT.check proof (toStd sym n s f) = true) :
     ¬ MCSP n f s := by
-  rw [mcsp_iff_satisfiable_encode hn hs]
+  rw [mcsp_iff_satisfiable_enc sym hn hs]
   rintro ⟨σ, hσ⟩
-  have hunsat := LRAT.check_sound proof (toStd n s f) h
+  have hunsat := LRAT.check_sound proof (toStd sym n s f) h
   have h1 : ∀ v, unrank n s (rank n s v - 1 + 1) = unrank n s (rank n s v) := fun v => by
     rw [Nat.sub_add_cancel (one_le_rank n s v)]
-  have := (toStd_eval (n := n) (s := s) f (fun m => σ (unrank n s (m + 1)))).2
-    (by simpa only [h1] using (holds_unrank (varsIn_encode (n := n) hs f) (encode_vars f) σ).2 hσ)
+  have := (toStd_eval sym (n := n) (s := s) f (fun m => σ (unrank n s (m + 1)))).2
+    (by simpa only [h1] using
+      (holds_unrank (varsIn_enc sym (n := n) hs f) (enc_vars sym f) σ).2 hσ)
   rw [hunsat] at this
   exact Bool.false_ne_true this
 
 /-- Parse an LRAT proof (text or binary format) and check it against `toStd n s f`. -/
-def lratAccepts (n s : Nat) (f : Nat → Bool) (proof : String) : Bool :=
+def lratAccepts (sym : Bool) (n s : Nat) (f : Nat → Bool) (proof : String) : Bool :=
   match LRAT.parseLRATProof proof.toUTF8 with
-  | .ok p => LRAT.check p (toStd n s f)
+  | .ok p => LRAT.check p (toStd sym n s f)
   | .error _ => false
 
-theorem not_mcsp_of_lratAccepts {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s) {f : Nat → Bool}
-    {proof : String} (h : lratAccepts n s f proof = true) : ¬ MCSP n f s := by
+theorem not_mcsp_of_lratAccepts (sym : Bool) {n s : Nat} (hn : 2 ≤ n) (hs : 1 ≤ s)
+    {f : Nat → Bool} {proof : String} (h : lratAccepts sym n s f proof = true) :
+    ¬ MCSP n f s := by
   unfold lratAccepts at h
   split at h
-  · exact not_mcsp_of_lrat_check hn hs _ h
+  · exact not_mcsp_of_lrat_check sym hn hs _ h
   · cases h
 
 end MetaComplexity
