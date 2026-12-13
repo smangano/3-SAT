@@ -209,6 +209,91 @@ theorem eval_eq_of_private {V : List Nat} (hO : C.Over V) {A i j : Nat} (hA : C.
         · simp [hkz, hxy k hki hk])
   exact e1.trans e2
 
+theorem wt_pair {V : List Nat} {i j : Nat} (hi : i ∈ V) (hj : j ∈ V) (hij : i ≠ j)
+    (x : Nat → Bool) :
+    wt V x = (if x i then 1 else 0) + (if x j then 1 else 0) + wt ((V.erase i).erase j) x := by
+  rw [wt_erase hi, wt_erase ((List.mem_erase_of_ne (Ne.symm hij)).2 hj)]; omega
+
+/-- The value of a gate reading two variables. -/
+theorem sv_top {A i j : Nat} (hi : (C.gates A).a.src = .var i) (hj : (C.gates A).b.src = .var j)
+    (x : Nat → Bool) :
+    C.sv x (.gate A) = (C.gates A).op (xor (C.gates A).a.neg (x i)) (xor (C.gates A).b.neg (x j)) := by
+  rw [sv_gate]; unfold lv; rw [hi, hj, sv_var, sv_var]
+
+/-- **Two private variables are impossible.** If a top gate's variables are read by nothing else,
+the window gives two weights that the output must tell apart but cannot. -/
+theorem not_private {V : List Nat} (hnd : V.Nodup) (hO : C.Over V) {v : Nat → Bool} {t m : Nat}
+    (hcomp : C.Computes V v t) (hm : Win v m) (htm : t ≤ m) (hmV : m + 3 ≤ t + V.length)
+    {A i j : Nat} (hA : C.Reach A) (hi : (C.gates A).a.src = .var i)
+    (hj : (C.gates A).b.src = .var j) (hij : i ≠ j)
+    (hout : C.out.src ≠ .var i ∧ C.out.src ≠ .var j)
+    (hpriv : ∀ g, C.Reach g → g ≠ A →
+      (C.gates g).a.src ≠ .var i ∧ (C.gates g).a.src ≠ .var j ∧
+      (C.gates g).b.src ≠ .var i ∧ (C.gates g).b.src ≠ .var j) : False := by
+  have hiV : i ∈ V := (hO.2 A hA).1 i hi
+  have hjV : j ∈ V := (hO.2 A hA).2 j hj
+  let V' := (V.erase i).erase j
+  have hV'nd : V'.Nodup := (hnd.erase i).erase j
+  have hiV' : i ∉ V' := by
+    intro h
+    have := (List.mem_erase_of_ne hij).1 h
+    exact (hnd.not_mem_erase) this
+  have hjV' : j ∉ V' := (hnd.erase i).not_mem_erase
+  have hlen : V'.length + 2 = V.length := by
+    have h1 := List.length_erase_of_mem hiV
+    have h2 := List.length_erase_of_mem ((List.mem_erase_of_ne (Ne.symm hij)).2 hjV)
+    have := List.length_pos_of_mem hiV
+    have := List.length_pos_of_mem ((List.mem_erase_of_ne (Ne.symm hij)).2 hjV)
+    simp only [V']; omega
+  -- assignments with prescribed `(x_i, x_j)` and weight `w` on the rest
+  let asg (r : Nat → Bool) (p q : Bool) : Nat → Bool := upd (upd r i p) j q
+  have asg_i : ∀ r p q, asg r p q i = p := by intro r p q; simp [asg, upd, hij]
+  have asg_j : ∀ r p q, asg r p q j = q := by intro r p q; simp [asg, upd]
+  have asg_wt : ∀ r p q, wt V (asg r p q) = (if p then 1 else 0) + (if q then 1 else 0) + wt V' r := by
+    intro r p q
+    rw [wt_pair hiV hjV hij, asg_i, asg_j]
+    congr 1
+    exact wt_congr fun k hk => by
+      have hki : k ≠ i := fun e => hiV' (e ▸ hk)
+      have hkj : k ≠ j := fun e => hjV' (e ▸ hk)
+      simp [asg, upd, hki, hkj]
+  have asg_A : ∀ r p q, C.sv (asg r p q) (.gate A) =
+      (C.gates A).op (xor (C.gates A).a.neg p) (xor (C.gates A).b.neg q) := by
+    intro r p q; rw [sv_top hi hj, asg_i, asg_j]
+  have asg_eq : ∀ r p q p' q', C.sv (asg r p q) (.gate A) = C.sv (asg r p' q') (.gate A) →
+      C.eval (asg r p q) = C.eval (asg r p' q') := by
+    intro r p q p' q' h
+    exact eval_eq_of_private hO hA hi hj hout hpriv (fun k hki hkj => by
+      simp [asg, upd, hki, hkj]) h
+  -- the pair of weights that `A` cannot separate
+  let pt : Nat → Bool × Bool := fun s => if s = 0 then (false, false) else if s = 1 then (false, true)
+    else (true, true)
+  have pt_w : ∀ s, s < 3 → (if (pt s).1 then 1 else 0) + (if (pt s).2 then 1 else 0) = s := by
+    intro s hs; simp only [pt]
+    rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2) with e | e | e <;> subst e <;> simp
+  let φ : Nat → Bool := fun s => (C.gates A).op (xor (C.gates A).a.neg (pt s).1)
+    (xor (C.gates A).b.neg (pt s).2)
+  obtain ⟨s, s', hs, hs', hss, hφ⟩ : ∃ s s', s < 3 ∧ s' < 3 ∧ s ≠ s' ∧ φ s = φ s' := by
+    cases h0 : φ 0 <;> cases h1 : φ 1 <;> cases h2 : φ 2 <;>
+      first
+      | (refine ⟨0, 1, by omega, by omega, by omega, ?_⟩; rw [h0, h1]; done)
+      | (refine ⟨0, 2, by omega, by omega, by omega, ?_⟩; rw [h0, h2]; done)
+      | (refine ⟨1, 2, by omega, by omega, by omega, ?_⟩; rw [h1, h2]; done)
+  have hv : ∀ w, w ≤ V'.length → v (t + s + w) = v (t + s' + w) := by
+    intro w hw
+    obtain ⟨r, hr, -⟩ := exists_wt V' hV'nd w hw
+    have := asg_eq r (pt s).1 (pt s).2 (pt s').1 (pt s').2 (by rw [asg_A, asg_A]; exact hφ)
+    rw [hcomp, hcomp, asg_wt, asg_wt, pt_w s hs, pt_w s' hs', hr] at this
+    rw [show t + s + w = t + (s + w) by omega, show t + s' + w = t + (s' + w) by omega]
+    exact this
+  apply hm s s' hs hs' hss
+  have e1 := hv (m - t) (by omega)
+  have e2 := hv (m - t + 1) (by omega)
+  rw [show t + s + (m - t) = m + s by omega, show t + s' + (m - t) = m + s' by omega] at e1
+  rw [show t + s + (m - t + 1) = m + s + 1 by omega,
+    show t + s' + (m - t + 1) = m + s' + 1 by omega] at e2
+  rw [e1, e2]
+
 end DC
 
 end MetaComplexity.Stockmeyer
