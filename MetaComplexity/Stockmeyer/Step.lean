@@ -15,11 +15,14 @@ variable {C : DC}
 
 instance (g k : Nat) : Decidable (C.Reads g k) := by unfold Reads; infer_instance
 
-/-- Number of variable inputs of reachable gates. -/
-def wires (C : DC) : Nat :=
-  (C.live.map fun g =>
-    (match (C.gates g).a.src with | .var _ => 1 | _ => 0) +
-    (match (C.gates g).b.src with | .var _ => 1 | _ => 0)).sum
+/-- A gate reading two variables counts 1. -/
+def vv (G : Gate) : Nat :=
+  match G.a.src, G.b.src with
+  | .var _, .var _ => 1
+  | _, _ => 0
+
+/-- The number of reachable gates that read two variables (the tie-breaker of the induction). -/
+def wires (C : DC) : Nat := (C.live.map fun g => vv (C.gates g)).sum
 
 /-- A function with a window depends on every variable (semantic form). -/
 theorem indep_contra_sem {V : List Nat} (hnd : V.Nodup) {v : Nat → Bool} {t m : Nat}
