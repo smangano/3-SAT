@@ -15,6 +15,7 @@ All theorems compile with no `sorry` and depend only on Lean's standard axioms
 | `encode_satisfiable_iff` | `MetaComplexity/Encoding.lean` | `encode n s f` is satisfiable ⇔ some normal circuit with exactly `s` gates computes `f` at its last gate |
 | `encode_length_le`, `encodeRaw_width_le` | `MetaComplexity/Size.lean` | at most `s + 8 s (n+s)² 2ⁿ + 2ⁿ` clauses of width at most `5 + (n+s)²` |
 | `CNF.satisfiable_simplify` | `MetaComplexity/CNF.lean` | removing constant literals preserves satisfiability |
+| `mcsp_iff_satisfiable_encodeSym` | `MetaComplexity/Symmetry.lean` | the same with symmetry breaking: non-output gates map `(0,0) ↦ 0`, and adjacent independent gates have ordered input pairs |
 | `dimacsSatisfiable_iff` | `MetaComplexity/Dimacs.lean` | the integer clauses `mcsp2cnf` prints are satisfiable ⇔ `MCSP n f s` |
 | `not_mcsp_of_lrat_check` | `MetaComplexity/Dimacs.lean` | if Lean's verified LRAT checker accepts a proof for the encoding, then `¬ MCSP n f s` |
 | `Examples.maj3_size` | `MetaComplexity/Examples.lean` | 3-input majority has circuit size exactly 4 (uses `native_decide`) |
@@ -50,7 +51,8 @@ functions for `s ≤ 3`; it also confirms MAJ₃ needs 4 gates and XOR₄ needs 
 ## Certified lower bounds
 
 ```sh
-scripts/certify.sh 00010111 3     # MAJ3 has no 3-gate circuit
+scripts/certify.sh 00010111 3                 # MAJ3 has no 3-gate circuit
+scripts/certify.sh --sym 0110011101001010 6   # with symmetry breaking
 ```
 
 CaDiCaL writes an LRAT proof of unsatisfiability, which is then checked by two independent
@@ -58,6 +60,22 @@ verified checkers: [cake_lpr](https://github.com/tanyongkiam/cake_lpr) (verified
 compiled by CakeML) and Lean's own LRAT checker (`mcsp2cnf check`, sound by
 `Std.Tactic.BVDecide.LRAT.check_sound`). A proof can also be embedded in a Lean file to make the
 bound a theorem, as in `MetaComplexity/Examples.lean`.
+
+## Symmetry breaking
+
+`--sym` adds two families of clauses, both proved not to change satisfiability:
+
+* **Zero-preserving gates.** Negating a gate and flipping the matching input of each gate that
+  reads it doesn't change the function. So every non-output gate can be assumed to output 0 on
+  input (0, 0) (`Circuit.zeroNormalize`).
+* **Gate order.** If gate `i + 1` is not the output and does not read gate `i`, the two can be
+  swapped (`Circuit.swap`). Each swap that fixes an out-of-order pair lowers a numeric code of
+  the circuit, so a circuit with the least code satisfies the order constraint
+  (`Circuit.exists_ordered`).
+
+On the 4-input function `0110011101001010`, which has circuit size 7, CaDiCaL proves "no 6-gate
+circuit" in about 7 s with `--sym` and more than 10 minutes without it. The resulting 63 MB LRAT
+proof is checked in about 2.5 s each by cake_lpr and by Lean's checker.
 
 ## Building
 

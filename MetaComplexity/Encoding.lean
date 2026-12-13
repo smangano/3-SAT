@@ -221,6 +221,21 @@ end Encode
 
 /-! ### Main theorem -/
 
+/-- The assignment of a normal circuit computing `f` satisfies the raw encoding. -/
+theorem holds_assignment {n s : Nat} {C : Circuit n s} (hN : C.Normal) {f : Nat → Bool}
+    (hC : C.Computes f) (hs : 0 < s) : CNF.Holds (assignment C) (encodeRaw n s f) := by
+  simp only [encodeRaw, CNF.holds_append, holds_selClauses, holds_gateClauses,
+    holds_outClauses]
+  refine ⟨⟨fun i hi => ?_, fun i hi j k _ _ t _ hsel => ?_⟩, fun t ht => ?_⟩
+  · exact ⟨_, _, hN ⟨i, hi⟩, (C.wf ⟨i, hi⟩).2, by simp [assignment, hi]⟩
+  · simp only [assignment, hi, dite_true, Bool.and_eq_true, beq_iff_eq] at hsel
+    obtain ⟨rfl, rfl⟩ := hsel
+    simp only [nodeVal_assignment, assignment, hi, dite_true]
+    exact (C.node_gate (bits t) ⟨i, hi⟩).symm
+  · simp only [assignment]
+    have : n + (s - 1) = n + s - 1 := by omega
+    rw [this, hC t ht]
+
 /-- **Correctness of the encoding.** For `s ≥ 1`, the CNF `encode n s f` is satisfiable if and
 only if some normal circuit with `n` inputs and exactly `s` gates computes `f` at its last gate.
 See `MetaComplexity.mcsp_iff_satisfiable_encode` for the statement in terms of MCSP. -/
@@ -238,17 +253,6 @@ theorem encode_satisfiable_iff (n s : Nat) (hs : 0 < s) (f : Nat → Bool) :
     have h2 : n + s - 1 - n = s - 1 := by omega
     simp only [h1, h2, ite_false, hout t ht]
   · rintro ⟨C, hN, hC⟩
-    refine ⟨assignment C, ?_⟩
-    simp only [encodeRaw, CNF.holds_append, holds_selClauses, holds_gateClauses,
-      holds_outClauses]
-    refine ⟨⟨fun i hi => ?_, fun i hi j k _ _ t _ hsel => ?_⟩, fun t ht => ?_⟩
-    · exact ⟨_, _, hN ⟨i, hi⟩, (C.wf ⟨i, hi⟩).2, by simp [assignment, hi]⟩
-    · simp only [assignment, hi, dite_true, Bool.and_eq_true, beq_iff_eq] at hsel
-      obtain ⟨rfl, rfl⟩ := hsel
-      simp only [nodeVal_assignment, assignment, hi, dite_true]
-      exact (C.node_gate (bits t) ⟨i, hi⟩).symm
-    · simp only [assignment]
-      have : n + (s - 1) = n + s - 1 := by omega
-      rw [this, hC t ht]
+    exact ⟨assignment C, holds_assignment hN hC hs⟩
 
 end MetaComplexity

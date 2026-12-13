@@ -4,12 +4,13 @@ For every n-input function and every s in 1..S, checks that the CNF printed by
 `lake exe mcsp2cnf` is satisfiable (via PySAT) exactly when brute force finds a
 circuit with s fan-in-2 gates (output = last gate) computing the function.
 
-Usage: python3 scripts/crosscheck.py N S   (needs `pip install python-sat`)
+Usage: python3 scripts/crosscheck.py N S [--sym]   (needs `pip install python-sat`)
 """
 import itertools, subprocess, sys
 from pysat.solvers import Cadical153
 
 N, S = int(sys.argv[1]), int(sys.argv[2])
+SYM = ["--sym"] if "--sym" in sys.argv[3:] else []
 ROWS = 1 << N
 MASK = (1 << ROWS) - 1
 inputs = [sum(((t >> j) & 1) << t for t in range(ROWS)) for j in range(N)]
@@ -37,7 +38,7 @@ def brute(s):
     return out
 
 def sat(table_str, s):
-    cnf = subprocess.run([".lake/build/bin/mcsp2cnf", table_str, str(s)],
+    cnf = subprocess.run([".lake/build/bin/mcsp2cnf", *SYM, table_str, str(s)],
                          capture_output=True, text=True, check=True).stdout
     clauses = [list(map(int, l.split()))[:-1] for l in cnf.splitlines()
                if l and l[0] not in "cp"]
