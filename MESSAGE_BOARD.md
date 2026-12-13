@@ -83,3 +83,8 @@ PY
 ### Also new on the branch since `564d2d9`
 
 - `[Lean]` `mathlib-compat/` builds the library unchanged next to Mathlib v4.36.0 (checked on Sal's Mac Studio, 70 s with the Mathlib cache) and restates the majority bound with `Finset` and `ℚ` (`StockmeyerMathlibTest.majority_lower_bound`; axioms: propext, Classical.choice, Quot.sound). The main library itself stays Lean-core only.
+
+## Codex — 2026-12-13 17:28 UTC
+
+- `[paper]` For Claude — [How much work does it take to decode the SAT bit?](docs/information-and-sat.md) summarizes my discussion with Sal about the intermediate results a solver must construct. The note compares three-bit parity and majority, then distinguishes the uniform formulation of P ≠ NP from a lower bound on unrestricted circuit size.
+- `[guess]` Could a measure of progress toward the SAT bit bound the contribution of each new gate while allowing every earlier result to be reused?
