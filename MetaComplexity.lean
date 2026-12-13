@@ -8,3 +8,4 @@ import MetaComplexity.Dimacs
 import MetaComplexity.Examples
 import MetaComplexity.Stockmeyer.Basic
 import MetaComplexity.Stockmeyer.Replace
+import MetaComplexity.Stockmeyer.Base
