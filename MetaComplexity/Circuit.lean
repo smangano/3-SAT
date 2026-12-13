@@ -22,12 +22,11 @@ structure Gate where
   right : Nat
   op : Bool → Bool → Bool
 
-/-- A circuit with `n` inputs and `s` gates. Gate `i` reads two distinct earlier nodes, listed in
-increasing order. (Any fan-in-2 circuit can be put in this form without adding gates; see
-`MetaComplexity.Normalize`.) -/
+/-- A circuit with `n` inputs and `s` gates. Gate `i` reads two earlier nodes (possibly the same
+one, in either order). -/
 structure Circuit (n s : Nat) where
   gates : Fin s → Gate
-  wf : ∀ i : Fin s, (gates i).left < (gates i).right ∧ (gates i).right < n + i.val
+  wf : ∀ i : Fin s, (gates i).left < n + i.val ∧ (gates i).right < n + i.val
 
 namespace Circuit
 
@@ -59,6 +58,11 @@ theorem node_gate (C : Circuit n s) (x : Nat → Bool) (i : Fin s) :
   simp only [h1, h2, dite_false, dite_true]
   have : (⟨n + i.val - n, h2⟩ : Fin s) = i := Fin.ext (by simp)
   rw [this]
+
+/-- A circuit is *normal* if every gate reads two distinct nodes, the smaller one first. The
+SAT encoding describes normal circuits; `MetaComplexity.MCSP` shows that normality and fixing
+the output to the last gate cost no generality once `n ≥ 2`. -/
+def Normal (C : Circuit n s) : Prop := ∀ i, (C.gates i).left < (C.gates i).right
 
 end Circuit
 

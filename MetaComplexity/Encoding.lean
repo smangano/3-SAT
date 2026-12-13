@@ -165,7 +165,11 @@ noncomputable def decode (hsel : ∀ i < s, ∃ j k, j < k ∧ k < n + i ∧ σ 
     { left := p.1, right := p.2, op := fun a b => σ (.op i a b) }
   wf i := by
     have h := Classical.choose_spec (exists_sel σ hsel i)
-    exact ⟨h.1, h.2.1⟩
+    exact ⟨Nat.lt_trans h.1 h.2.1, h.2.1⟩
+
+theorem decode_normal (hsel : ∀ i < s, ∃ j k, j < k ∧ k < n + i ∧ σ (.sel i j k) = true) :
+    (decode σ hsel).Normal := fun i =>
+  (Classical.choose_spec (exists_sel σ hsel i)).1
 
 theorem decode_node (hsel : ∀ i < s, ∃ j k, j < k ∧ k < n + i ∧ σ (.sel i j k) = true)
     (hgate : ∀ i < s, ∀ j k, j < k → k < n + i → ∀ t < 2 ^ n, σ (.sel i j k) = true →
@@ -218,27 +222,27 @@ end Encode
 /-! ### Main theorem -/
 
 /-- **Correctness of the encoding.** For `s ≥ 1`, the CNF `encode n s f` is satisfiable if and
-only if some circuit with `n` inputs and exactly `s` gates computes `f`. -/
+only if some normal circuit with `n` inputs and exactly `s` gates computes `f` at its last gate.
+See `MetaComplexity.mcsp_iff_satisfiable_encode` for the statement in terms of MCSP. -/
 theorem encode_satisfiable_iff (n s : Nat) (hs : 0 < s) (f : Nat → Bool) :
-    CNF.Satisfiable (encode n s f) ↔ ∃ C : Circuit n s, C.Computes f := by
+    CNF.Satisfiable (encode n s f) ↔ ∃ C : Circuit n s, C.Normal ∧ C.Computes f := by
   rw [encode, CNF.satisfiable_simplify]
   constructor
   · rintro ⟨σ, hσ⟩
     simp only [encodeRaw, CNF.holds_append, holds_selClauses, holds_gateClauses,
       holds_outClauses] at hσ
     obtain ⟨⟨hsel, hgate⟩, hout⟩ := hσ
-    refine ⟨decode σ hsel, fun t ht => ?_⟩
+    refine ⟨decode σ hsel, decode_normal σ hsel, fun t ht => ?_⟩
     rw [decode_node σ hsel hgate ht _ (by omega), nodeVal]
     have h1 : ¬ n + s - 1 < n := by omega
     have h2 : n + s - 1 - n = s - 1 := by omega
     simp only [h1, h2, ite_false, hout t ht]
-  · rintro ⟨C, hC⟩
+  · rintro ⟨C, hN, hC⟩
     refine ⟨assignment C, ?_⟩
     simp only [encodeRaw, CNF.holds_append, holds_selClauses, holds_gateClauses,
       holds_outClauses]
     refine ⟨⟨fun i hi => ?_, fun i hi j k _ _ t _ hsel => ?_⟩, fun t ht => ?_⟩
-    · have := C.wf ⟨i, hi⟩
-      exact ⟨_, _, this.1, this.2, by simp [assignment, hi]⟩
+    · exact ⟨_, _, hN ⟨i, hi⟩, (C.wf ⟨i, hi⟩).2, by simp [assignment, hi]⟩
     · simp only [assignment, hi, dite_true, Bool.and_eq_true, beq_iff_eq] at hsel
       obtain ⟨rfl, rfl⟩ := hsel
       simp only [nodeVal_assignment, assignment, hi, dite_true]
