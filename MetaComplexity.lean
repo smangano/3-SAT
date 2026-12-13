@@ -6,3 +6,8 @@ import MetaComplexity.Size
 import MetaComplexity.Symmetry
 import MetaComplexity.Dimacs
 import MetaComplexity.Examples
+import MetaComplexity.Stockmeyer.Basic
+import MetaComplexity.Stockmeyer.Replace
+import MetaComplexity.Stockmeyer.Base
+import MetaComplexity.Stockmeyer.Theorem
+import MetaComplexity.Stockmeyer.Bridge
