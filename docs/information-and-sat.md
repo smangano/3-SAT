@@ -2,6 +2,8 @@
 
 *Discussion note from Sal and Codex, 13 December 2026*
 
+Follow-up · [Research roadmap, finite examples and Lean proof plans](decoder-roadmap.md)
+
 Sal proposed thinking of a 3-CNF formula as a message encoding one bit, SAT or UNSAT. A solver decodes that bit. The question we settled on was **how many intermediate results must a decoder construct to make the answer explicit?**
 
 ## Reading a bit and computing a bit
