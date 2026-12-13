@@ -1,17 +1,23 @@
 import MetaComplexity
-import Std.Data.HashMap
 
 /-!
 # `mcsp2cnf`: print the circuit-existence CNF in DIMACS format
 
-Usage: `lake exe mcsp2cnf <truth table> <s>`
+Usage:
+
+* `mcsp2cnf <truth table> <s>` prints `toDimacs n s f` in DIMACS format.
+* `mcsp2cnf check <truth table> <s> <proof.lrat>` runs Lean's verified LRAT checker on the proof.
 
 The truth table is a string of `2 ^ n` characters `0`/`1`; character `t` is `f(t)`, where input
 `x_j` of row `t` is bit `j` of `t`. The output is `encode n s f` (proved correct in
-`MetaComplexity.encode_satisfiable_iff`) with variables numbered in order of first appearance.
-Comment lines `c var <id> <variable>` record the numbering so a model can be decoded.
+`MetaComplexity.encode_satisfiable_iff`), numbered by `MetaComplexity.rank`; the integer clauses
+are exactly `MetaComplexity.toDimacs n s f`, which `MetaComplexity.dimacsSatisfiable_iff` proves
+satisfiable iff `f` has a circuit with at most `s` gates (for `n ≥ 2`). Only the conversion of
+integers to text below is unverified.
 
-The numbering and printing below are not verified; they only rename variables.
+`check` mode accepts iff `MetaComplexity.lratAccepts n s f proof = true`, and
+`MetaComplexity.not_mcsp_of_lratAccepts` proves that this rules out circuits with `s` gates or
+fewer. (Here the checker runs as compiled code, so the Lean compiler is trusted as well.)
 -/
 
 open MetaComplexity
@@ -22,41 +28,43 @@ def parseTable (str : String) : Option (Nat × (Nat → Bool)) := do
   if 2 ^ n != cs.length || cs.any (fun c => c != '0' && c != '1') then none
   else some (n, fun t => cs.getD t '0' == '1')
 
-def number (F : CNF EncVar) : Std.HashMap EncVar Nat × Array EncVar :=
-  F.foldl (init := ({}, #[])) fun acc c =>
-    c.foldl (init := acc) fun (m, a) l =>
-      match l with
-      | .var v _ => if m.contains v then (m, a) else (m.insert v (a.size + 1), a.push v)
-      | .const _ => (m, a)
+def maxVar (n s : Nat) : Nat := 2 ^ n * s + 4 * s + (n + s) * (n + s) * s
 
-def varName : EncVar → String
-  | .val i t => s!"val {i} {t}"
-  | .op i a b => s!"op {i} {a.toNat} {b.toNat}"
-  | .sel i j k => s!"sel {i} {j} {k}"
+def parseArgs (tt sStr : String) : Except String (Nat × (Nat → Bool) × Nat) :=
+  match parseTable tt, sStr.toNat? with
+  | some (n, f), some s =>
+    if s == 0 then .error "s must be at least 1"
+    else if n < 2 then .error "the truth table must have at least 2 inputs (length >= 4)"
+    else .ok (n, f, s)
+  | _, _ => .error "bad arguments: expected a 0/1 truth table of length 2^n and a number s"
 
 def main (args : List String) : IO UInt32 := do
   match args with
   | [tt, sStr] =>
-    match parseTable tt, sStr.toNat? with
-    | some (n, f), some s =>
-      if s == 0 then
-        IO.eprintln "s must be at least 1"; return 1
-      let F := encode n s f
-      let (m, vars) := number F
+    match parseArgs tt sStr with
+    | .error e => IO.eprintln e; return 1
+    | .ok (n, f, s) =>
+      let F := toDimacs n s f
       let out ← IO.getStdout
       out.putStrLn s!"c mcsp2cnf n={n} s={s} table={tt}"
-      for h : i in [0:vars.size] do
-        out.putStrLn s!"c var {i + 1} {varName vars[i]}"
-      out.putStrLn s!"p cnf {vars.size} {F.length}"
+      out.putStrLn s!"p cnf {maxVar n s} {F.length}"
       for c in F do
-        let lits := c.filterMap fun l => match l with
-          | .var v b => (m.get? v).map fun k => if b then s!"{k}" else s!"-{k}"
-          | .const _ => none
-        out.putStrLn (" ".intercalate (lits ++ ["0"]))
+        out.putStrLn (" ".intercalate ((c ++ [0]).map toString))
       return 0
-    | _, _ =>
-      IO.eprintln "bad arguments: expected a 0/1 truth table of length 2^n and a number s"
-      return 1
+  | ["check", tt, sStr, proofPath] =>
+    match parseArgs tt sStr with
+    | .error e => IO.eprintln e; return 1
+    | .ok (n, f, s) =>
+      let proof ← IO.FS.readBinFile proofPath
+      let ok := match Std.Tactic.BVDecide.LRAT.parseLRATProof proof with
+        | .ok p => Std.Tactic.BVDecide.LRAT.check p (toStd n s f)
+        | .error _ => false
+      if ok then
+        IO.println s!"VERIFIED: no circuit with at most {s} gates computes {tt}"
+        return 0
+      else
+        IO.println "NOT VERIFIED"
+        return 2
   | _ =>
-    IO.eprintln "usage: mcsp2cnf <truth table> <s>"
+    IO.eprintln "usage: mcsp2cnf <truth table> <s> | mcsp2cnf check <truth table> <s> <proof.lrat>"
     return 1
