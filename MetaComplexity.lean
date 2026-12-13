@@ -6,3 +6,5 @@ import MetaComplexity.Size
 import MetaComplexity.Symmetry
 import MetaComplexity.Dimacs
 import MetaComplexity.Examples
+import MetaComplexity.Stockmeyer.Basic
+import MetaComplexity.Stockmeyer.Replace
