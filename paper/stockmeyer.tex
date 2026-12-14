@@ -31,7 +31,7 @@
 
 \title{A Machine-Checked Proof of Stockmeyer's $2.5n$ Lower Bound\\
 and Certified Exact Circuit Sizes for Symmetric Functions}
-\author{Salvatore R. Mangano \and Claude Opus 5.5\thanks{An AI model developed by Anthropic.}}
+\author{Salvatore R. Mangano}
 \date{December 2026}
 
 \begin{document}
@@ -59,7 +59,7 @@ Every explicit linear lower bound on the size of general Boolean circuits has be
 gate elimination, and the record is a sequence of small improvements to the constant
 in a linear bound: $2n$ by Schnorr~\cite{schnorr1974}, $2.5n$ for symmetric functions by
 Stockmeyer~\cite{stockmeyer1977}, $3n$ by Blum~\cite{blum1984}, then $3.011n$~\cite{fghk2016},
-$3.1n$~\cite{liyang2022} and, recently, $3.5n$~\cite{mishrasanthanam2026}. Each step is a case
+$3.1n$~\cite{liyang2022} and, recently, $4n-O(\log n)$~\cite{mishrasanthanam2026}. Each step is a case
 analysis on the local structure of a circuit near its inputs. The analyses grow long and
 delicate. They are the kind of argument where an overlooked configuration invalidates the
 proof, and where a reader has to trust the author's case split.
@@ -91,8 +91,13 @@ circuit is optimal'' step that is really an induction on a well-founded measure.
 \end{enumerate}
 
 \paragraph{Related formal work.}
-We know of no earlier formalization of Stockmeyer's bound or of any circuit lower bound above
-$2n$ for the full binary basis. Gegenschatz~\cite{gegenschatz2026} formalizes Schnorr's bounds
+We know of no earlier formalization of Stockmeyer's bound, or of any lower bound above
+Schnorr's $2n$ for symmetric functions. Above $2n$, the cslib-frontier project has formalized
+in Lean a bound of $4n-9d$ for circuits over $\B$ that compute an affine disperser of
+dimension~$d$, following Mishra and Santhanam~\cite{mishrasanthanam2026}, together with a
+refuter and a language in P that needs $4N-o(N)$ gates~\cite{cslibfrontier}. Affine dispersers
+are far from symmetric, and that argument does not cover majority or $\mathrm{MOD}_m$; the
+two developments are complementary. Gegenschatz~\cite{gegenschatz2026} formalizes Schnorr's bounds
 in Lean~4 ($3(n-1)$ for parity without $\oplus$ gates, and $2n-3$ for functions that stay
 ``mixing'' under restrictions). Carmosino, Dang and Jackman~\cite{carmosino2026} recast gate
 elimination as a convergent rewriting system and extract a constructive refuter for Schnorr's
@@ -392,8 +397,12 @@ Total (with \lean{Check.lean}) & 5{,}850 & 28 files, 294 theorems \\
 \caption{Size of the formalization (directory \lean{MetaComplexity/Stockmeyer}).}
 \end{table}
 
-The first author directed the project; the second author wrote the Lean development and
-ran the SAT computations.
+\paragraph{Use of AI.} The Lean development, the SAT computations and the first draft of this
+paper were produced by Claude Opus 5.5, an AI model developed by Anthropic, working under the
+author's direction. The author chose the problem, directed the work, and reviewed and takes
+responsibility for the paper. The correctness of the mathematical results does not depend on
+trusting the model: they are checked by the Lean kernel, and the SAT lower bounds by two
+verified proof checkers.
 
 \paragraph{Dependencies.} The development depends on Lean core alone, by design. The argument
 needs only finite lists, natural-number arithmetic and Booleans, which core Lean covers with
@@ -422,6 +431,11 @@ longer, but it uses the same kinds of steps: substitutions by gates, elimination
 gates and their readers, and ``by optimality'' arguments. On the computational side, closing the
 gaps at $n=5$ and going to $n=6$ needs UNSAT proofs at $s\ge8$, which are hours of solver time
 and tens of gigabytes of LRAT per instance.
+
+\section*{Acknowledgments}
+The author thanks Claude Opus 5.5 (Anthropic) for writing the Lean formalization and carrying
+out the computations described above, and Codex (OpenAI) for independently re-checking the
+recorded SAT results.
 
 \bibliographystyle{plain}
 \bibliography{refs}
